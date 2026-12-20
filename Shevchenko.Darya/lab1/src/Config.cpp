@@ -62,10 +62,11 @@ Config parseConfig(const std::string& configPath) {
     fs::path configDir = fs::path(configPath).parent_path();
     if (configDir.empty()) configDir = fs::current_path();
 
-    auto resolve = & {
+    auto resolve = [&](std::string& p) {
         fs::path path(p);
         if (path.is_relative()) {
-            path = config... (обрывается или некорректно)
+            path = configDir / path;
+           }
         p = fs::absolute(path).lexically_normal().string();
     };
     
