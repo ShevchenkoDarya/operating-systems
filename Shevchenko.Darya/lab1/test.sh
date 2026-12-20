@@ -1,26 +1,6 @@
 #!/usr/bin/env bash
 ###############################################################################
 # test.sh — Скрипт тестирования проекта file_sorter (Лабораторная работа №1)
-#
-# Описание:
-#   Автоматическое тестирование демона file_sorter.
-#   Включает: проверку сборки, функциональные тесты, проверку сигналов.
-#
-# Требования:
-#   - Собранный исполняемый файл file_sorter
-#   - Утилиты: kill, sleep, stat, grep
-#
-# Использование:
-#   ./test.sh [опции]
-#
-# Опции:
-#   -h, --help       Показать справку
-#   -q, --quiet      Минимальный вывод
-#   -s, --skip-build Пропустить этап сборки
-#
-# Автор: [Ваше Имя]
-# Дата: 2026-12-20
-# Версия: 1.0
 ###############################################################################
 
 set -euo pipefail
@@ -29,12 +9,12 @@ set -euo pipefail
 # Константы
 # ============================================================================
 readonly PROJECT_NAME="file_sorter"
-readonly TEST_DIR="/tmp/lab1_tests_$$"  # Уникальная директория для тестов
+readonly TEST_DIR="/tmp/lab1_tests_$$"
 readonly TEST_CONFIG="${TEST_DIR}/test_daemon.conf"
 readonly TEST_SRC_DIR="${TEST_DIR}/source"
 readonly TEST_DST_DIR="${TEST_DIR}/destination"
-readonly PID_FILE="sorter.pid"
-readonly TEST_INTERVAL=3  # Короткий интервал для тестов
+readonly PID_FILE="${TEST_DIR}/sorter.pid"
+readonly TEST_INTERVAL=3
 
 # Цвета
 readonly COLOR_RESET='\033[0m'
@@ -43,40 +23,22 @@ readonly COLOR_RED='\033[0;31m'
 readonly COLOR_BLUE='\033[0;34m'
 readonly COLOR_YELLOW='\033[1;33m'
 
-# Счетчики тестов
+# Счётчики
 TESTS_PASSED=0
 TESTS_FAILED=0
 TESTS_TOTAL=0
 
 # ============================================================================
-# Функции логирования
+# Логирование
 # ============================================================================
-log_info() {
-    echo -e "${COLOR_BLUE}[INFO]${COLOR_RESET} $1"
-}
-
-log_success() {
-    echo -e "${COLOR_GREEN}[PASS]${COLOR_RESET} $1"
-    ((TESTS_PASSED++))
-    ((TESTS_TOTAL++))
-}
-
-log_error() {
-    echo -e "${COLOR_RED}[FAIL]${COLOR_RESET} $1"
-    ((TESTS_FAILED++))
-    ((TESTS_TOTAL++))
-}
-
-log_warning() {
-    echo -e "${COLOR_YELLOW}[WARN]${COLOR_RESET} $1"
-}
-
-log_test() {
-    echo -e "\n${COLOR_BLUE}=== ТЕСТ: $1 ===${COLOR_RESET}"
-}
+log_info()    { echo -e "${COLOR_BLUE}[INFO]${COLOR_RESET} $1"; }
+log_success() { echo -e "${COLOR_GREEN}[PASS]${COLOR_RESET} $1"; TESTS_PASSED=$((TESTS_PASSED + 1)); TESTS_TOTAL=$((TESTS_TOTAL + 1)); }
+log_error()   { echo -e "${COLOR_RED}[FAIL]${COLOR_RESET} $1"; TESTS_FAILED=$((TESTS_FAILED + 1)); TESTS_TOTAL=$((TESTS_TOTAL + 1)); }
+log_warning() { echo -e "${COLOR_YELLOW}[WARN]${COLOR_RESET} $1"; }
+log_test()    { echo -e "\n${COLOR_BLUE}=== ТЕСТ: $1 ===${COLOR_RESET}"; }
 
 # ============================================================================
-# Функция справки
+# Справка
 # ============================================================================
 show_help() {
     cat << EOF
@@ -88,20 +50,15 @@ show_help() {
   -h, --help       Показать эту справку
   -q, --quiet      Минимальный вывод
   -s, --skip-build Пропустить этап сборки
-
-Примеры:
-  $0                 # Полный тест
-  $0 --skip-build    # Тест без пересборки
 EOF
 }
 
 # ============================================================================
-# Функция очистки
+# Очистка
 # ============================================================================
 cleanup() {
     log_info "Очистка тестовых данных..."
-    
-    # Останавливаем демон если он запущен
+
     if [[ -f "${PID_FILE}" ]]; then
         local pid
         pid=$(cat "${PID_FILE}" 2>/dev/null || echo "")
@@ -113,34 +70,26 @@ cleanup() {
         rm -f "${PID_FILE}"
     fi
 
-    # Удаляем тестовую директорию
     rm -rf "${TEST_DIR}"
-    
     log_info "Очистка завершена."
 }
 
-# Ловушка для очистки при выходе
 trap cleanup EXIT
 
 # ============================================================================
-# Функция настройки тестового окружения
+# Настройка окружения
 # ============================================================================
 setup_test_environment() {
     log_info "Настройка тестового окружения..."
 
-    # Создаем тестовые директории
-    mkdir -p "${TEST_SRC_DIR}"
-    mkdir -p "${TEST_DST_DIR}"
+    mkdir -p "${TEST_SRC_DIR}" "${TEST_DST_DIR}"
 
-    # Создаем тестовые файлы
     echo "new file content" > "${TEST_SRC_DIR}/new_file.txt"
     echo "another new file" > "${TEST_SRC_DIR}/another_file.dat"
-    
-    # Создаем старый файл (меняем время модификации)
-    echo "old file content" > "${TEST_SRC_DIR}/old_file.txt"
-    touch -t 202001010000 "${TEST_SRC_DIR}/old_file.txt"  # Дата: 1 января 2020
 
-    # Создаем конфигурационный файл
+    echo "old file content" > "${TEST_SRC_DIR}/old_file.txt"
+    touch -t 202001010000 "${TEST_SRC_DIR}/old_file.txt"
+
     cat > "${TEST_CONFIG}" << EOF
 # Тестовая конфигурация
 interval=${TEST_INTERVAL}
@@ -164,7 +113,6 @@ test_build() {
         exit 1
     fi
 
-    # Проверяем, что файл исполняемый
     if [[ -x "${PROJECT_NAME}" ]]; then
         log_success "Файл '${PROJECT_NAME}' имеет права на выполнение."
     else
@@ -179,46 +127,46 @@ test_build() {
 test_daemon_start() {
     log_test "Запуск демона"
 
-    # Запускаем демон
-    ./"${PROJECT_NAME}" "${TEST_CONFIG}" &
-    local daemon_pid=$!
-
-    sleep 2  # Ждем запуска
-
-    # Проверяем, что процесс запущен
-    if kill -0 "${daemon_pid}" 2>/dev/null; then
-        log_success "Демон запущен (PID: ${daemon_pid})."
-    else
-        log_error "Демон не запустился."
+    # Демон демонизируется сам и родитель завершается.
+    # Запускаем синхронно и проверяем код возврата.
+    if ! ./"${PROJECT_NAME}" "${TEST_CONFIG}"; then
+        log_error "Демон завершился с ошибкой при запуске."
         exit 1
     fi
 
-    # Проверяем PID-файл
-    if [[ -f "${PID_FILE}" ]]; then
-        local pid_from_file
-        pid_from_file=$(cat "${PID_FILE}")
-        if [[ "${pid_from_file}" == "${daemon_pid}" ]]; then
-            log_success "PID-файл создан корректно (PID: ${pid_from_file})."
-        else
-            log_error "PID в файле (${pid_from_file}) не совпадает с PID процесса (${daemon_pid})."
-        fi
-    else
-        log_error "PID-файл не создан."
+    sleep 2
+
+    # PID-файл должен быть в директории конфига
+    if [[ ! -f "${PID_FILE}" ]]; then
+        log_error "PID-файл не создан: ${PID_FILE}"
+        exit 1
     fi
 
-    # Сохраняем PID для дальнейших тестов
+    local daemon_pid
+    daemon_pid=$(cat "${PID_FILE}" 2>/dev/null || echo "")
+    if [[ -z "${daemon_pid}" ]]; then
+        log_error "PID-файл пуст."
+        exit 1
+    fi
+
+    if kill -0 "${daemon_pid}" 2>/dev/null; then
+        log_success "Демон запущен (PID: ${daemon_pid})."
+    else
+        log_error "Процесс с PID ${daemon_pid} не запущен."
+        exit 1
+    fi
+
     echo "${daemon_pid}" > "${TEST_DIR}/daemon.pid"
 }
 
 # ============================================================================
-# Тест 3: Проверка копирования файлов
+# Тест 3: Копирование файлов
 # ============================================================================
 test_file_copying() {
     log_test "Проверка копирования файлов"
 
-    sleep $((TEST_INTERVAL + 2))  # Ждем больше одного интервала
+    sleep $((TEST_INTERVAL + 2))
 
-    # Проверяем NEW директорию
     if [[ -f "${TEST_DST_DIR}/NEW/new_file.txt" ]]; then
         log_success "Файл 'new_file.txt' скопирован в NEW."
     else
@@ -231,7 +179,6 @@ test_file_copying() {
         log_error "Файл 'another_file.dat' не найден в NEW."
     fi
 
-    # Проверяем OLD директорию
     if [[ -f "${TEST_DST_DIR}/OLD/old_file.txt" ]]; then
         log_success "Файл 'old_file.txt' скопирован в OLD."
     else
@@ -240,7 +187,7 @@ test_file_copying() {
 }
 
 # ============================================================================
-# Тест 4: Проверка сигнала SIGHUP
+# Тест 4: SIGHUP
 # ============================================================================
 test_sighup_signal() {
     log_test "Проверка сигнала SIGHUP (перезагрузка конфигурации)"
@@ -248,15 +195,13 @@ test_sighup_signal() {
     local daemon_pid
     daemon_pid=$(cat "${TEST_DIR}/daemon.pid")
 
-    # Изменяем конфигурацию
     cat > "${TEST_CONFIG}" << EOF
-# Измененная конфигурация
+# Изменённая конфигурация
 interval=10
 src_dir=${TEST_SRC_DIR}
 dst_dir=${TEST_DST_DIR}
 EOF
 
-    # Отправляем SIGHUP
     if kill -HUP "${daemon_pid}" 2>/dev/null; then
         log_success "Сигнал SIGHUP отправлен успешно."
     else
@@ -265,7 +210,6 @@ EOF
 
     sleep 2
 
-    # Проверяем, что демон все еще работает
     if kill -0 "${daemon_pid}" 2>/dev/null; then
         log_success "Демон продолжает работу после SIGHUP."
     else
@@ -274,7 +218,7 @@ EOF
 }
 
 # ============================================================================
-# Тест 5: Проверка сигнала SIGTERM
+# Тест 5: SIGTERM
 # ============================================================================
 test_sigterm_signal() {
     log_test "Проверка сигнала SIGTERM (корректное завершение)"
@@ -282,7 +226,6 @@ test_sigterm_signal() {
     local daemon_pid
     daemon_pid=$(cat "${TEST_DIR}/daemon.pid")
 
-    # Отправляем SIGTERM
     if kill -TERM "${daemon_pid}" 2>/dev/null; then
         log_success "Сигнал SIGTERM отправлен успешно."
     else
@@ -291,7 +234,6 @@ test_sigterm_signal() {
 
     sleep 2
 
-    # Проверяем, что демон завершился
     if ! kill -0 "${daemon_pid}" 2>/dev/null; then
         log_success "Демон корректно завершился."
     else
@@ -299,17 +241,16 @@ test_sigterm_signal() {
         kill -9 "${daemon_pid}" 2>/dev/null || true
     fi
 
-    # Проверяем, что PID-файл удален
     if [[ ! -f "${PID_FILE}" ]]; then
-        log_success "PID-файл удален после завершения."
+        log_success "PID-файл удалён после завершения."
     else
-        log_error "PID-файл не удален после завершения."
+        log_error "PID-файл не удалён после завершения."
         rm -f "${PID_FILE}"
     fi
 }
 
 # ============================================================================
-# Функция вывода результатов
+# Итоги
 # ============================================================================
 print_results() {
     echo -e "\n${COLOR_BLUE}========================================${COLOR_RESET}"
@@ -330,27 +271,22 @@ print_results() {
 }
 
 # ============================================================================
-# Главная функция
+# main
 # ============================================================================
 main() {
+    # Переходим в директорию скрипта
+    local script_dir
+    script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+    cd "${script_dir}"
+
     local skip_build=false
 
-    # Парсинг аргументов
     while [[ $# -gt 0 ]]; do
         case $1 in
-            -h|--help)
-                show_help
-                exit 0
-                ;;
-            -s|--skip-build)
-                skip_build=true
-                shift
-                ;;
-            *)
-                log_error "Неизвестная опция: $1"
-                show_help
-                exit 1
-                ;;
+            -h|--help)       show_help; exit 0 ;;
+            -s|--skip-build) skip_build=true; shift ;;
+            -q|--quiet)      shift ;;  # принимаем, но не используем
+            *)               log_error "Неизвестная опция: $1"; show_help; exit 1 ;;
         esac
     done
 
@@ -358,10 +294,8 @@ main() {
     echo -e "${COLOR_BLUE}ТЕСТИРОВАНИЕ ПРОЕКТА ${PROJECT_NAME}${COLOR_RESET}"
     echo -e "${COLOR_BLUE}========================================${COLOR_RESET}\n"
 
-    # Настройка
     setup_test_environment
 
-    # Тесты
     if [[ "${skip_build}" != true ]]; then
         test_build
     fi
@@ -371,9 +305,7 @@ main() {
     test_sighup_signal
     test_sigterm_signal
 
-    # Результаты
     print_results
 }
 
-# Запуск
 main "$@"
