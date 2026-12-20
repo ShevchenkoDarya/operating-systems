@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 ###############################################################################
 # uninstall.sh — Скрипт очистки проекта file_sorter
-#
-# Описание:
-#   Полная очистка всех артефактов сборки, тестовых данных и PID-файлов.
-#
-# Использование:
-#   ./uninstall.sh
 ###############################################################################
 
 set -euo pipefail
 
 readonly PROJECT_NAME="file_sorter"
 readonly PID_FILE="sorter.pid"
+
+# Переходим в директорию скрипта
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "${script_dir}"
 
 echo "🧹 Очистка проекта '${PROJECT_NAME}'..."
 
@@ -32,14 +30,13 @@ fi
 # Удаляем исполняемый файл
 if [[ -f "${PROJECT_NAME}" ]]; then
     rm -f "${PROJECT_NAME}"
-    echo "✓ Удален: ${PROJECT_NAME}"
+    echo "✓ Удалён: ${PROJECT_NAME}"
 fi
 
-# Удаляем объектные файлы
+# Удаляем объектные и временные файлы
 find . -name "*.o" -type f -delete 2>/dev/null || true
 echo "✓ Удалены объектные файлы."
 
-# Удаляем временные файлы
 find . -name "*.tmp" -type f -delete 2>/dev/null || true
 echo "✓ Удалены временные файлы."
 
