@@ -11,8 +11,9 @@ int main(int argc, char* argv[]) {
     }
 
     try {
-        // Получаем абсолютный путь до запуска демона, чтобы он запомнил его
-        std::string absPath = fs::absolute(configPath).string();
+        // РџРѕР»СѓС‡Р°РµРј Р°Р±СЃРѕР»СЋС‚РЅС‹Р№ РїСѓС‚СЊ РґРѕ Р·Р°РїСѓСЃРєР° РґРµРјРѕРЅР°, С‡С‚РѕР±С‹ РѕРЅ Р·Р°РїРѕР»РЅРёР» РµРіРѕ
+        // РІ m_configPath Рё РјРѕРі РїРµСЂРµР·Р°РіСЂСѓР¶Р°С‚СЊ РєРѕРЅС„РёРі РїРѕ SIGHUP.
+        std::string absPath = fs::absolute(configPath).lexically_normal().string();
         Daemon::instance().run(absPath);
     }
     catch (const std::exception& e) {
