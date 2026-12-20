@@ -7,10 +7,13 @@ class Daemon {
 public:
     static Daemon& instance();
 
-    // Запуск демона. configPath должен быть абсолютным путем.
+    // Г‡Г ГЇГіГ±ГЄ Г¤ГҐГ¬Г®Г­Г . configPath Г¤Г®Г«Г¦ГҐГ­ ГЎГ»ГІГј Г ГЎГ±Г®Г«ГѕГІГ­Г»Г¬ ГЇГіГІГҐГ¬.
     void run(const std::string& configPath);
 
 private:
+    std::string m_configPath;  // Р°Р±СЃРѕР»СЋС‚РЅС‹Р№ РїСѓС‚СЊ Рє РєРѕРЅС„РёРіСѓ
+    Config m_config;
+    std::string m_pidFilePath;
     Daemon() = default;
     Daemon(const Daemon&) = delete;
     Daemon& operator=(const Daemon&) = delete;
