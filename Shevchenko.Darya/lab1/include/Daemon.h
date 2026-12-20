@@ -7,19 +7,17 @@ class Daemon {
 public:
     static Daemon& instance();
 
-    // Çàïóñê äåìîíà. configPath äîëæåí áûòü àáñîëþòíûì ïóòåì.
+    // Запуск демона. configPath должен быть абсолютным путём.
     void run(const std::string& configPath);
 
 private:
-    std::string m_configPath;  // абсолютный путь к конфигу
-    Config m_config;
-    std::string m_pidFilePath;
     Daemon() = default;
     Daemon(const Daemon&) = delete;
     Daemon& operator=(const Daemon&) = delete;
 
     void daemonize();
-    void setupPidFile(const std::string& configDir);
+    void checkAndKillOldInstance(const std::string& configDir);
+    void createPidFile(const std::string& configDir);
     void cleanup();
     void reloadConfig();
 
@@ -28,6 +26,7 @@ private:
     volatile sig_atomic_t m_terminateFlag = 0;
     volatile sig_atomic_t m_reloadFlag = 0;
 
+    std::string m_configPath;   // абсолютный путь к конфигу (для SIGHUP)
     Config m_config;
     std::string m_pidFilePath;
 };
