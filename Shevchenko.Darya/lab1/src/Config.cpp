@@ -16,7 +16,7 @@ static std::string trim(const std::string& str) {
 Config parseConfig(const std::string& configPath) {
     std::ifstream file(configPath);
     if (!file.is_open()) {
-        throw std::runtime_error("Не удалось открыть конфигурационный файл: " + configPath);
+        throw std::runtime_error("РќРµ СѓРґР°Р»РѕСЃСЊ РѕС‚РєСЂС‹С‚СЊ РєРѕРЅС„РёРіСѓСЂР°С†РёРѕРЅРЅС‹Р№ С„Р°Р№Р»: " + configPath);
     }
 
     Config config;
@@ -27,16 +27,22 @@ Config parseConfig(const std::string& configPath) {
 
         size_t eqPos = line.find('=');
         if (eqPos == std::string::npos) {
-            throw std::runtime_error("Неверный формат строки (отсутствует '='): " + line);
+            throw std::runtime_error("РќРµРІРµСЂРЅС‹Р№ С„РѕСЂРјР°С‚ СЃС‚СЂРѕРєРё (РѕС‚СЃСѓС‚СЃС‚РІСѓРµС‚ '='): " + line);
         }
 
         std::string key = trim(line.substr(0, eqPos));
         std::string value = trim(line.substr(eqPos + 1));
 
         if (key == "interval") {
-            config.interval_sec = std::stoull(value);
-            if (config.interval_sec == 0) {
-                throw std::runtime_error("Интервал должен быть больше 0");
+            size_t pos = 0;
+            try {
+                config.interval_sec = std::stoull(value, &pos);
+            }
+            catch (const std::exception&) {
+                throw std::runtime_error("РќРµРєРѕСЂСЂРµРєС‚РЅРѕРµ Р·РЅР°С‡РµРЅРёРµ interval: " + value);
+            }
+            if (pos != value.size() || config.interval_sec == 0) {
+                throw std::runtime_error("РќРµРєРѕСЂСЂРµРєС‚РЅРѕРµ Р·РЅР°С‡РµРЅРёРµ interval: " + value);
             }
         }
         else if (key == "src_dir") {
@@ -48,12 +54,23 @@ Config parseConfig(const std::string& configPath) {
     }
 
     if (config.src_dir.empty() || config.dst_dir.empty()) {
-        throw std::runtime_error("Отсутствуют обязательные параметры src_dir или dst_dir");
+        throw std::runtime_error("РћС‚СЃСѓС‚СЃС‚РІСѓСЋС‚ РѕР±СЏР·Р°С‚РµР»СЊРЅС‹Рµ РїР°СЂР°РјРµС‚СЂС‹ src_dir РёР»Рё dst_dir");
     }
 
-    // Преобразуем в абсолютные пути для надежности
-    config.src_dir = fs::absolute(config.src_dir).string();
-    config.dst_dir = fs::absolute(config.dst_dir).string();
+    // Р Р°Р·СЂРµС€Р°РµРј РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅС‹Рµ РїСѓС‚Рё РѕС‚РЅРѕСЃРёС‚РµР»СЊРЅРѕ РґРёСЂРµРєС‚РѕСЂРёРё РєРѕРЅС„РёРі-С„Р°Р№Р»Р°,
+    // Р° РЅРµ С‚РµРєСѓС‰РµР№ СЂР°Р±РѕС‡РµР№ РґРёСЂРµРєС‚РѕСЂРёРё (РґРµРјРѕРЅ РґРµР»Р°РµС‚ chdir("/")).
+    fs::path configDir = fs::path(configPath).parent_path();
+    if (configDir.empty()) configDir = fs::current_path();
+
+    auto resolve = [&](std::string& p) {
+        fs::path path(p);
+        if (path.is_relative()) {
+            path = configDir / path;
+        }
+        p = fs::absolute(path).lexically_normal().string();
+    };
+    resolve(config.src_dir);
+    resolve(config.dst_dir);
 
     return config;
 }
