@@ -8,5 +8,6 @@ struct Config {
     std::string dst_dir;
 };
 
-// ������ ���������������� ����. ������� std::runtime_error ��� ������.
+// Парсит конфигурационный файл. Бросает std::runtime_error при ошибке.
+// Относительные пути в src_dir/dst_dir разрешаются относительно директории конфига.
 Config parseConfig(const std::string& configPath);
