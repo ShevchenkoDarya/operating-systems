@@ -11,10 +11,11 @@ int main(int argc, char* argv[]) {
     }
 
     try {
-        // РџРѕР»СѓС‡Р°РµРј Р°Р±СЃРѕР»СЋС‚РЅС‹Р№ РїСѓС‚СЊ РґРѕ Р·Р°РїСѓСЃРєР° РґРµРјРѕРЅР°, С‡С‚РѕР±С‹ РѕРЅ Р·Р°РїРѕРјРЅРёР» РµРіРѕ
+        // Получаем абсолютный путь до запуска демона, чтобы он запомнил его
         std::string absPath = fs::absolute(configPath).string();
         Daemon::instance().run(absPath);
-    } catch (const std::exception& e) {
+    }
+    catch (const std::exception& e) {
         std::cerr << "Fatal error: " << e.what() << std::endl;
         return 1;
     }
