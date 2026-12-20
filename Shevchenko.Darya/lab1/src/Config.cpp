@@ -62,8 +62,16 @@ Config parseConfig(const std::string& configPath) {
     fs::path configDir = fs::path(configPath).parent_path();
     if (configDir.empty()) configDir = fs::current_path();
 
-    // ИСПРАВЛЕНО: добавлен список захвата [&] и параметр (std::string& p)
     auto resolve = [&](std::string& p) {
         fs::path path(p);
         if (path.is_relative()) {
-            path = config
+            path = configDir / path;
+        }
+        p = fs::absolute(path).lexically_normal().string();
+    };
+    
+    resolve(config.src_dir);
+    resolve(config.dst_dir);
+
+    return config;
+}
