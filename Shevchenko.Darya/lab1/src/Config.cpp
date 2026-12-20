@@ -57,19 +57,17 @@ Config parseConfig(const std::string& configPath) {
         throw std::runtime_error("Отсутствуют обязательные параметры src_dir или dst_dir");
     }
 
-    // Разрешаем относительные пути относительно директории конфиг-файла,
-    // а не текущей рабочей директории (демон делает chdir("/")).
     fs::path configDir = fs::path(configPath).parent_path();
     if (configDir.empty()) configDir = fs::current_path();
 
+    
     auto resolve = [&](std::string& p) {
         fs::path path(p);
         if (path.is_relative()) {
             path = configDir / path;
-           }
+        }
         p = fs::absolute(path).lexically_normal().string();
     };
-    
     resolve(config.src_dir);
     resolve(config.dst_dir);
 
