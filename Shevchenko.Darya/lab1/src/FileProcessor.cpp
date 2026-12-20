@@ -8,12 +8,13 @@ using namespace std::chrono;
 
 void FileProcessor::process(const Config& config) {
     try {
-        // Гарантируем существование целевых директорий
-        fs::create_directories(config.dst_dir + "/OLD");
-        fs::create_directories(config.dst_dir + "/NEW");
+        // Р“Р°СЂР°РЅС‚РёСЂСѓРµРј СЃСѓС‰РµСЃС‚РІРѕРІР°РЅРёРµ С†РµР»РµРІС‹С… РґРёСЂРµРєС‚РѕСЂРёР№
+        std::error_code ec;
+        fs::create_directories(config.dst_dir + "/OLD", ec);
+        fs::create_directories(config.dst_dir + "/NEW", ec);
 
         if (!fs::exists(config.src_dir) || !fs::is_directory(config.src_dir)) {
-            syslog(LOG_WARNING, "Исходная директория недоступна: %s", config.src_dir.c_str());
+            syslog(LOG_WARNING, "РСЃС…РѕРґРЅР°СЏ РґРёСЂРµРєС‚РѕСЂРёСЏ РЅРµРґРѕСЃС‚СѓРїРЅР°: %s", config.src_dir.c_str());
             return;
         }
 
@@ -25,29 +26,41 @@ void FileProcessor::process(const Config& config) {
 
             try {
                 auto ftime = entry.last_write_time();
-                // Преобразуем file_time_type в system_clock::time_point (C++20 упрощает это, но для C++17 нужен хак)
+                // РџСЂРµРѕР±СЂР°Р·СѓРµРј file_time_type РІ system_clock::time_point
+                // (РІ C++20 РјРѕР¶РЅРѕ РёСЃРїРѕР»СЊР·РѕРІР°С‚СЊ std::chrono::file_clock::to_sys)
                 auto sctp = time_point_cast<system_clock::duration>(
                     ftime - decltype(ftime)::clock::now() + system_clock::now()
-                    );
+                );
 
                 auto age = now - sctp;
+                bool isOld = age > threshold;
 
-                std::string destPath = config.dst_dir + (age > threshold ? "/OLD/" : "/NEW/") + entry.path().filename().string();
+                std::string subdir = isOld ? "/OLD/" : "/NEW/";
+                std::string destPath = config.dst_dir + subdir + entry.path().filename().string();
 
-                // Копируем с перезаписью, если файл уже существует
+                // РљРѕРїРёСЂСѓРµРј СЃ РїРµСЂРµР·Р°РїРёСЃСЊСЋ
                 fs::copy_file(entry.path(), destPath, fs::copy_options::overwrite_existing);
-                syslog(LOG_INFO, "Скопирован файл: %s -> %s (возраст: %lld сек)",
-                    entry.path().filename().string().c_str(),
-                    (age > threshold ? "OLD" : "NEW"),
-                    (long long)duration_cast<seconds>(age).count());
 
+                // Р•СЃР»Рё С„Р°Р№Р» В«РїРѕСЃС‚Р°СЂРµР»В» Рё РїРµСЂРµРµС…Р°Р» РІ OLD вЂ” СѓРґР°Р»СЏРµРј РµРіРѕ РєРѕРїРёСЋ РёР· NEW,
+                // С‡С‚РѕР±С‹ РЅРµ РїР»РѕРґРёС‚СЊ РґСѓР±Р»РёРєР°С‚С‹.
+                if (isOld) {
+                    std::string newCopy = config.dst_dir + "/NEW/" + entry.path().filename().string();
+                    std::error_code rmEc;
+                    fs::remove(newCopy, rmEc);
+                }
+
+                syslog(LOG_INFO, "РЎРєРѕРїРёСЂРѕРІР°РЅ С„Р°Р№Р»: %s -> %s (РІРѕР·СЂР°СЃС‚: %lld СЃРµРє)",
+                       entry.path().filename().string().c_str(),
+                       isOld ? "OLD" : "NEW",
+                       (long long)duration_cast<seconds>(age).count());
             }
             catch (const fs::filesystem_error& e) {
-                syslog(LOG_ERR, "Ошибка обработки файла %s: %s", entry.path().c_str(), e.what());
+                syslog(LOG_ERR, "РћС€РёР±РєР° РѕР±СЂР°Р±РѕС‚РєРё С„Р°Р№Р»Р° %s: %s",
+                       entry.path().c_str(), e.what());
             }
         }
     }
     catch (const std::exception& e) {
-        syslog(LOG_ERR, "Критическая ошибка в FileProcessor: %s", e.what());
+        syslog(LOG_ERR, "РљСЂРёС‚РёС‡РµСЃРєР°СЏ РѕС€РёР±РєР° РІ FileProcessor: %s", e.what());
     }
 }
