@@ -6,8 +6,10 @@
 #include <sys/stat.h>
 #include <syslog.h>
 #include <cstring>
+#include <cerrno>
 #include <thread>
 #include <filesystem>
+#include <stdexcept>
 
 namespace fs = std::filesystem;
 
@@ -25,76 +27,99 @@ void Daemon::signalHandler(int signum) {
     }
 }
 
-void Daemon::setupPidFile(const std::string& configDir) {
+// РџСЂРѕРІРµСЂРєР° Рё Р·Р°РІРµСЂС€РµРЅРёРµ СЃС‚Р°СЂРѕРіРѕ СЌРєР·РµРјРїР»СЏСЂР° Р”Рћ daemonize().
+// РџРѕСЃР»Рµ СѓСЃРїРµС€РЅРѕРіРѕ Р·Р°РІРµСЂС€РµРЅРёСЏ СЃС‚Р°СЂРѕРіРѕ РїСЂРѕС†РµСЃСЃР° СѓРґР°Р»СЏРµРј РµРіРѕ PID-С„Р°Р№Р»,
+// С‡С‚РѕР±С‹ createPidFile() РјРѕРі СЃРѕР·РґР°С‚СЊ РЅРѕРІС‹Р№ СЃ O_EXCL.
+void Daemon::checkAndKillOldInstance(const std::string& configDir) {
     m_pidFilePath = configDir + "/sorter.pid";
 
-    // Проверяем существующий PID
     std::ifstream pidFile(m_pidFilePath);
-    if (pidFile.is_open()) {
-        pid_t oldPid;
-        if (pidFile >> oldPid) {
-            std::string commPath = "/proc/" + std::to_string(oldPid) + "/comm";
-            std::ifstream commFile(commPath);
-            std::string comm;
-            if (commFile >> comm && comm == "file_sorter") {
-                syslog(LOG_INFO, "Найден работающий экземпляр (PID: %d). Отправка SIGTERM.", oldPid);
-                kill(oldPid, SIGTERM);
-                // Ждем завершения до 5 секунд
-                for (int i = 0; i < 50; ++i) {
-                    if (kill(oldPid, 0) != 0 && errno == ESRCH) break;
-                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                }
-                if (kill(oldPid, 0) == 0) {
-                    syslog(LOG_WARNING, "Процесс не завершился, отправляем SIGKILL.");
-                    kill(oldPid, SIGKILL);
-                }
-            }
-        }
+    if (!pidFile.is_open()) return;
+
+    pid_t oldPid = 0;
+    if (!(pidFile >> oldPid)) {
+        pidFile.close();
+        unlink(m_pidFilePath.c_str());
+        return;
+    }
+    pidFile.close();
+
+    // РџСЂРѕРІРµСЂСЏРµРј, С‡С‚Рѕ РїСЂРѕС†РµСЃСЃ СЃ С‚Р°РєРёРј PID вЂ” РґРµР№СЃС‚РІРёС‚РµР»СЊРЅРѕ РЅР°С€ РґРµРјРѕРЅ
+    std::string commPath = "/proc/" + std::to_string(oldPid) + "/comm";
+    std::ifstream commFile(commPath);
+    std::string comm;
+    if (!(commFile >> comm) || comm != "file_sorter") {
+        // PID-С„Р°Р№Р» СѓСЃС‚Р°СЂРµР» (РїСЂРѕС†РµСЃСЃ РјС‘СЂС‚РІ РёР»Рё PID РїРµСЂРµРёСЃРїРѕР»СЊР·РѕРІР°РЅ)
+        unlink(m_pidFilePath.c_str());
+        return;
     }
 
-    // Создаем новый PID-файл безопасно (O_NOFOLLOW защищает от симлинков)
-    int fd = open(m_pidFilePath.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+    syslog(LOG_INFO, "РќР°Р№РґРµРЅ СЂР°Р±РѕС‚Р°СЋС‰РёР№ СЌРєР·РµРјРїР»СЏСЂ (PID: %d). РћС‚РїСЂР°РІРєР° SIGTERM.", oldPid);
+    kill(oldPid, SIGTERM);
+
+    // Р–РґС‘Рј Р·Р°РІРµСЂС€РµРЅРёСЏ РґРѕ 5 СЃРµРєСѓРЅРґ
+    for (int i = 0; i < 50; ++i) {
+        if (kill(oldPid, 0) == -1 && errno == ESRCH) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    if (kill(oldPid, 0) == 0) {
+        syslog(LOG_WARNING, "РџСЂРѕС†РµСЃСЃ РЅРµ Р·Р°РІРµСЂС€РёР»СЃСЏ, РѕС‚РїСЂР°РІР»СЏРµРј SIGKILL.");
+        kill(oldPid, SIGKILL);
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+
+    unlink(m_pidFilePath.c_str());
+}
+
+// РЎРѕР·РґР°РЅРёРµ PID-С„Р°Р№Р»Р° СЃ РєРѕСЂСЂРµРєС‚РЅС‹Рј PID (РїРѕСЃР»Рµ daemonize()).
+void Daemon::createPidFile(const std::string& configDir) {
+    m_pidFilePath = configDir + "/sorter.pid";
+
+    int fd = open(m_pidFilePath.c_str(),
+                  O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
     if (fd == -1) {
-        syslog(LOG_ERR, "Не удалось создать PID-файл: %s", strerror(errno));
-        exit(1);
+        syslog(LOG_ERR, "РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ PID-С„Р°Р№Р»: %s", strerror(errno));
+        throw std::runtime_error("РќРµ СѓРґР°Р»РѕСЃСЊ СЃРѕР·РґР°С‚СЊ PID-С„Р°Р№Р»: " + std::string(strerror(errno)));
     }
 
     std::string pidStr = std::to_string(getpid()) + "\n";
-    write(fd, pidStr.c_str(), pidStr.size());
+    ssize_t written = write(fd, pidStr.c_str(), pidStr.size());
+    (void)written;
     close(fd);
 }
 
 void Daemon::daemonize() {
     pid_t pid = fork();
-    if (pid < 0) exit(1);
-    if (pid > 0) exit(0); // Родитель завершается
+    if (pid < 0) throw std::runtime_error("fork() failed");
+    if (pid > 0) _exit(0); // Р РѕРґРёС‚РµР»СЊ Р·Р°РІРµСЂС€Р°РµС‚СЃСЏ
 
-    if (setsid() < 0) exit(1);
+    if (setsid() < 0) throw std::runtime_error("setsid() failed");
 
-    // Второй fork для предотвращения захвата терминала (защита от SIGHUP от ядра)
+    // Р’С‚РѕСЂРѕР№ fork РґР»СЏ РїСЂРµРґРѕС‚РІСЂР°С‰РµРЅРёСЏ Р·Р°С…РІР°С‚Р° С‚РµСЂРјРёРЅР°Р»Р°
     pid = fork();
-    if (pid < 0) exit(1);
-    if (pid > 0) exit(0);
+    if (pid < 0) throw std::runtime_error("fork() failed");
+    if (pid > 0) _exit(0);
 
     umask(0);
-    if (chdir("/") < 0) exit(1);
+    if (chdir("/") < 0) throw std::runtime_error("chdir() failed");
 
-    // Перенаправление стандартных дескрипторов
-    close(STDIN_FILENO);
-    close(STDOUT_FILENO);
-    close(STDERR_FILENO);
-    open("/dev/null", O_RDONLY);
-    open("/dev/null", O_WRONLY);
-    open("/dev/null", O_WRONLY);
+    // РџРµСЂРµРЅР°РїСЂР°РІР»РµРЅРёРµ СЃС‚Р°РЅРґР°СЂС‚РЅС‹С… РґРµСЃРєСЂРёРїС‚РѕСЂРѕРІ С‡РµСЂРµР· dup2
+    int fd = open("/dev/null", O_RDWR);
+    if (fd >= 0) {
+        dup2(fd, STDIN_FILENO);
+        dup2(fd, STDOUT_FILENO);
+        dup2(fd, STDERR_FILENO);
+        if (fd > STDERR_FILENO) close(fd);
+    }
 }
 
 void Daemon::reloadConfig() {
     try {
-        m_config = parseConfig(m_pidFilePath.substr(0, m_pidFilePath.find_last_of('/')) + "/daemon.conf");
-        syslog(LOG_INFO, "Конфигурация успешно перезагружена.");
+        m_config = parseConfig(m_configPath);
+        syslog(LOG_INFO, "РљРѕРЅС„РёРіСѓСЂР°С†РёСЏ СѓСЃРїРµС€РЅРѕ РїРµСЂРµР·Р°РіСЂСѓР¶РµРЅР°.");
     }
     catch (const std::exception& e) {
-        syslog(LOG_ERR, "Ошибка перезагрузки конфигурации: %s. Используются старые настройки.", e.what());
+        syslog(LOG_ERR, "РћС€РёР±РєР° РїРµСЂРµР·Р°РіСЂСѓР·РєРё РєРѕРЅС„РёРіСѓСЂР°С†РёРё: %s. РСЃРїРѕР»СЊР·СѓСЋС‚СЃСЏ СЃС‚Р°СЂС‹Рµ РЅР°СЃС‚СЂРѕР№РєРё.", e.what());
     }
 }
 
@@ -105,30 +130,41 @@ void Daemon::cleanup() {
 
 void Daemon::run(const std::string& configPath) {
     openlog("file_sorter", LOG_PID | LOG_NDELAY, LOG_DAEMON);
-    syslog(LOG_INFO, "Демон запускается...");
+    syslog(LOG_INFO, "Р”РµРјРѕРЅ Р·Р°РїСѓСЃРєР°РµС‚СЃСЏ...");
+
+    m_configPath = configPath;
 
     try {
         m_config = parseConfig(configPath);
     }
     catch (const std::exception& e) {
-        syslog(LOG_ERR, "Ошибка парсинга конфигурации: %s", e.what());
+        syslog(LOG_ERR, "РћС€РёР±РєР° РїР°СЂСЃРёРЅРіР° РєРѕРЅС„РёРіСѓСЂР°С†РёРё: %s", e.what());
         closelog();
-        exit(1);
+        throw; // РїСЂРѕР±СЂР°СЃС‹РІР°РµРј РІ main()
     }
 
     std::string configDir = fs::path(configPath).parent_path().string();
-    setupPidFile(configDir);
+    if (configDir.empty()) configDir = ".";
+
+    // 1. РџСЂРѕРІРµСЂРёС‚СЊ Рё Р·Р°РІРµСЂС€РёС‚СЊ СЃС‚Р°СЂС‹Р№ СЌРєР·РµРјРїР»СЏСЂ (РґРѕ fork)
+    checkAndKillOldInstance(configDir);
+
+    // 2. Р”РµРјРѕРЅРёР·РёСЂРѕРІР°С‚СЊСЃСЏ
     daemonize();
 
-    // Регистрация обработчиков сигналов
+    // 3. РЎРѕР·РґР°С‚СЊ PID-С„Р°Р№Р» СЃ РєРѕСЂСЂРµРєС‚РЅС‹Рј PID РґРµРјРѕРЅР°
+    createPidFile(configDir);
+
+    // Р РµРіРёСЃС‚СЂР°С†РёСЏ РѕР±СЂР°Р±РѕС‚С‡РёРєРѕРІ СЃРёРіРЅР°Р»РѕРІ
     struct sigaction sa {};
     sa.sa_handler = signalHandler;
     sigemptyset(&sa.sa_mask);
-    sa.sa_flags = 0; // Без SA_RESTART, чтобы sleep прерывался
+    sa.sa_flags = 0; // Р‘РµР· SA_RESTART, С‡С‚РѕР±С‹ sleep РїСЂРµСЂС‹РІР°Р»СЃСЏ
     sigaction(SIGTERM, &sa, nullptr);
     sigaction(SIGHUP, &sa, nullptr);
 
-    syslog(LOG_INFO, "Демон успешно запущен (PID: %d). Интервал: %lu сек.", getpid(), m_config.interval_sec);
+    syslog(LOG_INFO, "Р”РµРјРѕРЅ СѓСЃРїРµС€РЅРѕ Р·Р°РїСѓС‰РµРЅ (PID: %d). РРЅС‚РµСЂРІР°Р»: %lu СЃРµРє.",
+           getpid(), (unsigned long)m_config.interval_sec);
 
     while (!m_terminateFlag) {
         if (m_reloadFlag) {
@@ -138,13 +174,13 @@ void Daemon::run(const std::string& configPath) {
 
         FileProcessor::process(m_config);
 
-        // Сон с возможностью прерывания сигналом
-        unsigned int remaining = m_config.interval_sec;
+        // РЎРѕРЅ СЃ РІРѕР·РјРѕР¶РЅРѕСЃС‚СЊСЋ РїСЂРµСЂС‹РІР°РЅРёСЏ СЃРёРіРЅР°Р»РѕРј
+        unsigned int remaining = (unsigned int)m_config.interval_sec;
         while (remaining > 0 && !m_terminateFlag && !m_reloadFlag) {
             remaining = sleep(remaining);
         }
     }
 
-    syslog(LOG_INFO, "Получен сигнал завершения. Демон останавливается.");
+    syslog(LOG_INFO, "РџРѕР»СѓС‡РµРЅ СЃРёРіРЅР°Р» Р·Р°РІРµСЂС€РµРЅРёСЏ. Р”РµРјРѕРЅ РѕСЃС‚Р°РЅР°РІР»РёРІР°РµС‚СЃСЏ.");
     cleanup();
 }
