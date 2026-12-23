@@ -1,0 +1,3 @@
+* text=auto eol=lf
+
+tests/run_tests.sh text eol=lf
