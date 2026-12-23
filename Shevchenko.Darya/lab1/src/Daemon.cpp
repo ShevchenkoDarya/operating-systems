@@ -1,4 +1,5 @@
 #include "Daemon.h"
+#include "FileProcessor.h"
 #include <iostream>
 #include <fstream>
 #include <unistd.h>
@@ -20,10 +21,10 @@ Daemon& Daemon::instance() {
 
 void Daemon::signalHandler(int signum) {
     if (signum == SIGTERM) {
-        instance.m_terminateFlag = 1;
+        instance().m_terminateFlag = 1;
     }
     else if (signum == SIGHUP) {
-        instance.m_reloadFlag = 1;
+        instance().m_reloadFlag = 1;
     }
 }
 
