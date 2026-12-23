@@ -1,4 +1,5 @@
 #include "ipc_link.h"
+#include <fcntl.h>
 #include <chrono>
 #include <cerrno>
 #include <cstddef>

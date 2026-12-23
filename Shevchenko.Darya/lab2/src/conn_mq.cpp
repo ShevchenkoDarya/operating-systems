@@ -10,7 +10,7 @@
 namespace {
 
     constexpr size_t kMsgSize = 4096;
-    constexpr unsigned kMaxMsgs = 32;
+    constexpr unsigned kMaxMsgs = 10;
 
     class MqLink : public IpcLink {
     public:
