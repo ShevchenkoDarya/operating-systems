@@ -2,15 +2,16 @@
 #include <memory>
 #include <string>
 
+class ProcessSync;
+
 enum class WriteStatus { Ok, Busy, Closed, Error };
-enum class ReadStatus { Line, Nothing, Closed, Error };
+enum class ReadStatus  { Line, Nothing, Closed, Error };
 
 class IpcLink {
 public:
     virtual ~IpcLink() = default;
 
-    // role: 'H' Ч хост (создаЄт ресурсы), 'C' Ч клиент (подключаетс€).
-    virtual bool open(char role, int timeoutMs) = 0;
+    virtual bool connect(ProcessSync& sync, char role, int timeoutMs) = 0;
     virtual void close() = 0;
 
     virtual WriteStatus writeLine(const std::string& line) = 0;
@@ -20,5 +21,4 @@ public:
     virtual std::string lastError() const = 0;
 };
 
-// ‘абрика определ€етс€ в каждом conn_*.cpp
 std::unique_ptr<IpcLink> makeLink();

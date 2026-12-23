@@ -1,12 +1,12 @@
 #pragma once
-#include <QMainWindow>
-#include <QListWidget>
-#include <QLineEdit>
-#include <QRadioButton>
-#include <QPushButton>
-#include <QLabel>
-#include <QTimer>
 #include <QColor>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMainWindow>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QTimer>
 #include <sys/types.h>
 
 #include "ipc_link.h"
@@ -23,13 +23,15 @@ private slots:
     void checkClient();
 
 private:
-    void appendToLog(const QString& prefix, const QString& text, const QColor& color);
+    void insertLog(qint64 ms, const QString& prefix, const QString& text, const QColor& color);
     void appendSystem(const QString& text);
     void handleLine(const std::string& line);
+    void stopCommunication(const QString& reason);
 
     IpcLink& m_link;
     pid_t m_clientPid;
     long long m_lastClientMsgMs = 0;
+    unsigned long long m_nextSeq = 1;
 
     QListWidget* m_log = nullptr;
     QLineEdit* m_input = nullptr;
@@ -39,4 +41,5 @@ private:
     QLabel* m_status = nullptr;
     QTimer* m_pollTimer = nullptr;
     QTimer* m_clientTimer = nullptr;
+    bool m_stopped = false;
 };
