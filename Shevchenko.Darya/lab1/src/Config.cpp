@@ -34,16 +34,22 @@ Config parseConfig(const std::string& configPath) {
         std::string value = trim(line.substr(eqPos + 1));
 
         if (key == "interval") {
+            // ВАЖНО: std::stoull("-1") возвращает 2^64-1 (модульная арифметика)
+            // и не считает это ошибкой. Поэтому парсим через знаковый stoll
+            // и проверяем, что значение строго положительное.
             size_t pos = 0;
+            long long parsed = 0;
             try {
-                config.interval_sec = std::stoull(value, &pos);
+                parsed = std::stoll(value, &pos);
             }
             catch (const std::exception&) {
                 throw std::runtime_error("Некорректное значение interval: " + value);
             }
-            if (pos != value.size() || config.interval_sec == 0) {
-                throw std::runtime_error("Некорректное значение interval: " + value);
+            if (pos != value.size() || parsed <= 0) {
+                throw std::runtime_error(
+                    "Некорректное значение interval (ожидается положительное целое): " + value);
             }
+            config.interval_sec = static_cast<uint64_t>(parsed);
         }
         else if (key == "src_dir") {
             config.src_dir = value;
@@ -60,7 +66,6 @@ Config parseConfig(const std::string& configPath) {
     fs::path configDir = fs::path(configPath).parent_path();
     if (configDir.empty()) configDir = fs::current_path();
 
-    
     auto resolve = [&](std::string& p) {
         fs::path path(p);
         if (path.is_relative()) {
