@@ -1,0 +1,6 @@
+/reminder
+/*.pid
+/*.lock
+/*.state
+/*.state.tmp
+/*.pid.start
